@@ -19,9 +19,10 @@ on:
         required: false
         default: 'false'
 
-# 上传 Release 资产需要写权限（新仓库默认 GITHUB_TOKEN 是只读的）
+# contents: write 发 Release；actions: write 给最后一步删除旧 run 用
 permissions:
   contents: write
+  actions: write
 
 # 手动连点两次时取消前一次，避免并行跑两份构建
 concurrency:
@@ -142,13 +143,33 @@ jobs:
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
+    # 失败时把报错写进 run 摘要：手机上直接看得到，不必等 artifact 下载
+    - name: Show build log on failure
+      if: failure()
+      run: |
+        {
+          echo '## 编译失败'
+          echo ''
+          echo '### 报错行（最多 40 条）'
+          echo ''
+          echo '```'
+          grep -nE 'Error [0-9]+|error:|No space left|too big|not found|FAILED' openwrt/build.log 2>/dev/null | tail -n 40 || true
+          echo '```'
+          echo ''
+          echo '### build.log 末尾 200 行'
+          echo ''
+          echo '```'
+          tail -n 200 openwrt/build.log 2>/dev/null || echo '(build.log 不存在)'
+          echo '```'
+        } >> $GITHUB_STEP_SUMMARY
+
     - name: Upload build log on failure
       if: failure()
       uses: actions/upload-artifact@v7
       with:
         name: build-log${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: openwrt/build.log
-        retention-days: 7
+        retention-days: 30
         if-no-files-found: warn
 
     - name: Check space usage
@@ -163,10 +184,10 @@ jobs:
         path: openwrt/bin
         retention-days: 7
 
-    # 整理编译好的固件
+    # 整理编译好的固件（只有编译成功才走，失败的构建不会再发空壳 Release）
     - name: Organize files
       id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: env.UPLOAD_FIRMWARE == 'true' && steps.compile.outputs.status == 'success'
       run: |
         cd openwrt/bin/targets/*/*
         rm -rf packages
@@ -186,7 +207,7 @@ jobs:
 
     - name: Generate release tag
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outputs.status == 'success'
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")-immortalwrt24.10-6.6-nx30pro" >> $GITHUB_OUTPUT
         touch release.txt
