@@ -196,7 +196,7 @@ jobs:
         echo "后台：http://192.168.6.1" >> release.txt
         echo "账号：root　密码：无（首次登录后请立即设置密码）" >> release.txt
         echo "默认主题：Bootstrap" >> release.txt
-        echo "集成插件：PassWall、ZeroTier、TurboACC、EQOS、WOL、wrtbwmon、ramfree、ttyd、mtwifi-cfg" >> release.txt
+        echo "集成插件：ZeroTier、TurboACC（turboacc-mtk）、EQOS（eqos-mtk）、WOL、wrtbwmon、ramfree、ttyd、mtwifi-cfg、package-manager，主题为 Bootstrap" >> release.txt
         echo "" >> release.txt
         echo "刷机文件：" >> release.txt
         echo "- 已有 OpenWrt：用 *-squashfs-sysupgrade.bin 在「系统-备份/升级」里刷" >> release.txt

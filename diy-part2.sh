@@ -24,22 +24,11 @@ rm -rf feeds/packages/lang/golang
 git clone --depth 1 https://github.com/sbwml/packages_lang_golang -b 24.x feeds/packages/lang/golang
 
 # ---------------------------------------------------------------------------
-# 2) ZeroTier：immortalwrt/packages 的 24.10 分支停在 1.14.1（2024 年的版本），
-#    25.12 / master 分支早就是 1.16.2 了。两边的配方只差版本号、hash、
-#    许可证字段和一个 1.16 新增的 ZT_NONFREE 开关，patches/ 完全相同
-#    （已实测 6 个 patch 全部能干净应用到 1.16.2 源码），所以就地改而不是换 feed。
+# 2) ZeroTier：保持 feed 自带的 1.14.1，不再就地升版。
+#    2026-11-22 试过升到 1.16.2，编译在打 patch 阶段就失败：
+#      patches/0003-fix-compilation-for-arm_cortex-a7-neon.patch
+#      -> node/Constants.hpp Hunk #1 FAILED at 123
+#    24.10 feed 的 patch 是按 1.14.1 源码写的，1.16.2 的 Constants.hpp 已经改过。
+#    要升版必须连 patches/ 一起从 25.12 / master 搬，代价不值，功能也没有缺。
+#    结论：这里什么都不做，用 feed 默认版本。
 # ---------------------------------------------------------------------------
-ZT_MK=feeds/packages/net/zerotier/Makefile
-if grep -q '^PKG_VERSION:=1\.14\.1$' "$ZT_MK"; then
-	sed -i \
-		-e 's/^PKG_VERSION:=.*/PKG_VERSION:=1.16.2/' \
-		-e 's/^PKG_RELEASE:=.*/PKG_RELEASE:=1/' \
-		-e 's/^PKG_HASH:=.*/PKG_HASH:=2c607f573c6e38815433af289d364a689a203b18b51125f06c4472014d0657f0/' \
-		-e 's/^PKG_LICENSE:=.*/PKG_LICENSE:=MPL-2.0/' \
-		"$ZT_MK"
-	# 1.16 的 make-linux.mk 默认 ZT_NONFREE=1（会打开非自由的控制面组件），
-	# master 分支的配方显式关掉它，这里保持一致
-	grep -q 'ZT_NONFREE' "$ZT_MK" || echo 'MAKE_FLAGS += ZT_NONFREE=0' >> "$ZT_MK"
-else
-	echo "WARNING: $ZT_MK 不是 1.14.1（feed 可能已经更新），跳过 zerotier 版本升级"
-fi

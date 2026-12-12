@@ -63,7 +63,7 @@ PassWall 已经评估过并放弃：256MB 内存 + MT7981 跑 xray/sing-box 不�
 
 `diy-part1.sh` 末尾还留了 helloworld / mosdns(v5) / lucky / openlist2 四条注释，需要时取消注释即可。
 
-除了 feed 层面，`diy-part2.sh` 还会**就地给 `zerotier` 升版**：`1.14.1` → `1.16.2`。immortalwrt 和 openwrt 官方的 `openwrt-24.10` 分支都还停在 1.14.1，只有 25.12 / master 跟到了 1.16.2；两边配方只差版本号、hash、许可证字段和 `ZT_NONFREE` 开关，所以直接改 Makefile 更省事。
+`diy-part2.sh` 现在**不再动 `zerotier`**，直接用 feed 自带的 1.14.1。2026-11 试过就地升到 1.16.2，编译在打 patch 阶段就失败了：`patches/0003-fix-compilation-for-arm_cortex-a7-neon.patch` 在 `node/Constants.hpp` 第 123 行对不上，因为 24.10 feed 里的 patch 是按 1.14.1 的源码写的。要升版必须把 `patches/` 也一起从 25.12 / master 搬过来，为这点版本号不值当；1.14.1 的组网功能没有缺。
 
 ### EasyTier（挂了源，但没启用）
 
