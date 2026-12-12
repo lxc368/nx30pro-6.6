@@ -8,10 +8,18 @@
 # File: .github/workflows/update-checker.yml
 # Description: Source code update checker
 #
-# 注意：本仓库是 fork，GitHub 对 fork 仓库的定时工作流默认禁用（disabled_fork）。
-# 首次使用需在 Actions 页面手动点一次 "Enable workflow"，否则下面的 schedule 永远不会跑。
-# 触发构建用的 token（secrets.ACTIONS_TRIGGER_PAT）必须是 Classic PAT 且带 repo 权限，
-# GITHUB_TOKEN 无法触发其他工作流。
+# 原理：只盯上游 REPO_BRANCH 的 HEAD。
+#   git ls-remote 取 SHA -> 用 actions/cache 的 key HEAD-<sha> 做“这轮处理过没”的标记
+#   -> 没处理过就发 repository_dispatch，叫醒 build-openwrt.yml。
+# 同一个 commit 不会重复触发；上游 HEAD 变了才触发。
+#
+# 注意：
+# - 本仓库是 fork，GitHub 对 fork 仓库的定时工作流默认禁用（disabled_fork）。
+#   首次使用需在 Actions 页面手动点一次 "Enable workflow"，否则 schedule 永远不会跑。
+# - 触发构建的 token（secrets.ACTIONS_TRIGGER_PAT）必须是 Classic PAT 且带 repo 权限，
+#   GITHUB_TOKEN 无法触发其他工作流。
+# - 本工作流故意不把失败当错误：PAT 没配/过期时只记 warning，run 仍然显示绿色。
+#   代价是那一次不会触发构建，要等上游下次更新，或手动点一次 Build OpenWrt。
 
 name: Update Checker
 
@@ -40,7 +48,7 @@ jobs:
       id: getHash
       run: |
         git ls-remote $REPO_URL refs/heads/$REPO_BRANCH | cut -f1 | tee .commitHash.new
-        [ -s .commitHash.new ] || { echo "::error::failed to get remote HEAD of $REPO_BRANCH"; exit 1; }
+        [ -s .commitHash.new ] || { echo "::warning::取不到上游 $REPO_BRANCH 的 HEAD，本轮跳过"; exit 0; }
         echo "commitHash=$(cat .commitHash.new)" >> $GITHUB_OUTPUT
 
     - name: Compare Commit Hash
@@ -56,14 +64,15 @@ jobs:
 
     # 直接用 curl 打 dispatch 接口：peter-evans 那个 action 会把 API 报错吞掉，
     # 之前每天失败只显示一句 Request failed，看不出是 PAT 为空、过期还是缺 scope。
+    # 失败只记 warning、不 exit 1：不让这个定时任务天天报红。
     - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
+      if: steps.cacheHash.outputs.cache-hit != 'true' && steps.getHash.outputs.commitHash != ''
       env:
         PAT: ${{ secrets.ACTIONS_TRIGGER_PAT }}
       run: |
         if [ -z "$PAT" ]; then
-          echo "::error::secrets.ACTIONS_TRIGGER_PAT 为空。去 Settings → Secrets and variables → Actions 新建，值填 Classic PAT（勾 repo）"
-          exit 1
+          echo "::warning::secrets.ACTIONS_TRIGGER_PAT 为空，跳过触发。去 Settings → Secrets and variables → Actions 新建一个 Classic PAT（勾 repo）"
+          exit 0
         fi
         code=$(curl -s -o resp.txt -w '%{http_code}' -X POST \
           -H "Authorization: Bearer $PAT" \
@@ -74,12 +83,13 @@ jobs:
         echo "HTTP $code"
         cat resp.txt
         case "$code" in
-          204) echo "已触发 Build OpenWrt" ;;
-          401) echo "::error::PAT 无效或已过期（401）。重新生成 Classic PAT 并勾上 repo"; exit 1 ;;
-          403) echo "::error::PAT 权限不足（403）。Classic PAT 需要 repo scope，账号还要有这个仓库的写权限"; exit 1 ;;
-          404) echo "::error::token 看不到这个仓库（404）。基本就是 PAT 少了 repo scope"; exit 1 ;;
-          *)   echo "::error::触发失败 HTTP $code"; exit 1 ;;
+          204) echo "已触发 Build OpenWrt（上游新 HEAD: $(cat .commitHash.new)）" ;;
+          401) echo "::warning::PAT 无效或已过期（401），本轮不触发" ;;
+          403) echo "::warning::PAT 权限不足（403），需要 repo scope" ;;
+          404) echo "::warning::token 看不到这个仓库（404），多半是少了 repo scope" ;;
+          *)   echo "::warning::触发失败 HTTP $code，本轮不触发" ;;
         esac
+        exit 0
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@v2.1.0
