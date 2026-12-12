@@ -1,0 +1,36 @@
+name: Cleanup failed runs
+
+# 一次性清理：删除所有失败的 workflow run。
+# 推送本文件时自动跑一次；以后在 Actions 页面点 Run workflow 也能再清。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cleanup-runs.yml'
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete failed workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          repo="${{ github.repository }}"
+          gh api --paginate "repos/$repo/actions/runs?status=failure&per_page=100" \
+            --jq '.workflow_runs[] | "\(.id)\t\(.name)\t\(.head_branch)\t\(.created_at)"' > runs.tsv
+          n=$(wc -l < runs.tsv)
+          echo "待删除的失败 run: $n 个"
+          if [ "$n" -eq 0 ]; then echo "没有需要清理的"; exit 0; fi
+          cut -f1-4 runs.tsv
+          while IFS=$'\t' read -r id name branch created; do
+            if gh api -X DELETE "repos/$repo/actions/runs/$id" > /dev/null 2>&1; then
+              echo "已删除 $id  $name / $branch / $created"
+            else
+              echo "::warning::删除失败 $id  $name / $branch / $created"
+            fi
+          done < runs.tsv
