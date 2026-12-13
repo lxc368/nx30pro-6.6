@@ -16,12 +16,13 @@ set -e
 # 放在这里非交互环境下会卡住），此脚本只做源码层面的替换。
 
 # ---------------------------------------------------------------------------
-# 1) golang 语言包
-#    当前 .config 里没有依赖 golang 的包（xray/sing-box 等代理核心不装），这一步
-#    不会被触发编译，保留只是为了以后加插件时不去抓源码树里那份过老的 go。
+# 1) golang 语言包：已移除（2026-12-13）
+#    .config 里没有任何依赖 golang 的包（PassWall / xray / sing-box 均已放弃），
+#    这步 clone 出来的 Go 工具链永远不会被用上，纯属浪费，故删掉。
+#    以后真要用需要 golang 的插件，把下面两行加回来即可：
+#      rm -rf feeds/packages/lang/golang
+#      git clone --depth 1 https://github.com/sbwml/packages_lang_golang -b 24.x feeds/packages/lang/golang
 # ---------------------------------------------------------------------------
-rm -rf feeds/packages/lang/golang
-git clone --depth 1 https://github.com/sbwml/packages_lang_golang -b 24.x feeds/packages/lang/golang
 
 # ---------------------------------------------------------------------------
 # 2) ZeroTier：保持 feed 自带的 1.14.1，不再就地升版。
