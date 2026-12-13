@@ -1,0 +1,53 @@
+name: Check trigger PAT
+
+# 只是自检：验证 secrets.ACTIONS_TRIGGER_PAT 能不能用，不会触发构建。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/check-trigger-pat.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate ACTIONS_TRIGGER_PAT
+        env:
+          PAT: ${{ secrets.ACTIONS_TRIGGER_PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          if [ -z "${PAT:-}" ]; then
+            echo "::error::secrets.ACTIONS_TRIGGER_PAT 不存在或为空：Settings → Secrets and variables → Actions 里新建一个"
+            exit 1
+          fi
+          echo "secret 存在（长度 ${#PAT}）"
+          code=$(curl -s -D headers.txt -o body.json -w '%{http_code}' \
+            -H "Authorization: Bearer $PAT" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$REPO")
+          echo "GET /repos/$REPO -> HTTP $code"
+          scopes=$(grep -i '^x-oauth-scopes:' headers.txt | tr -d '\r' | cut -d: -f2- | sed 's/^ //')
+          if [ -n "${scopes:-}" ]; then
+            echo "classic PAT scopes: $scopes"
+          else
+            echo "没有 x-oauth-scopes 头（多半是 fine-grained token）"
+          fi
+          case "$code" in
+            200)
+              if [ -n "${scopes:-}" ] && echo "$scopes" | grep -q 'repo'; then
+                echo "✅ 可用：classic PAT 且带 repo scope，能 dispatch"
+              elif [ -n "${scopes:-}" ]; then
+                echo "::error::classic PAT 但 scope 里没有 repo（当前: $scopes）"
+                exit 1
+              else
+                echo "⚠️ fine-grained token：请确认 Repository permissions → Contents = Read and write（dispatch 需要它）"
+              fi
+              ;;
+            401) echo "::error::PAT 无效或已过期（401）"; exit 1 ;;
+            404) echo "::error::token 看不到 $REPO（404，基本就是缺 repo scope）"; exit 1 ;;
+            *)   echo "::error::未知状态 $code"; cat body.json; exit 1 ;;
+          esac
